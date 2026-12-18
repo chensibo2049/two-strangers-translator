@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>TwoStrangers 翻译</title>
+  <style>
+    :root { color-scheme: light; font: 14px/1.5 system-ui, sans-serif; color: #183857; }
+    * { box-sizing: border-box; }
+    body { width: 344px; padding: 18px; margin: 0; background: #f6f9fc; }
+    header, .row, footer { display: flex; align-items: center; gap: 10px; }
+    header { margin: 0 0 16px; }
+    h1 { font-size: 17px; margin: 0; }
+    h2 { margin: 18px 0 8px; font-size: 14px; }
+    fieldset { margin: 0; padding: 0; border: none; min-width: 0; }
+    section { padding: 0 13px; background: white; border: 1px solid #d9e3eb; border-radius: 12px; }
+    .row { justify-content: space-between; padding: 11px 0; cursor: pointer; font-weight: 600; }
+    .row + .row { border-top: 1px solid #e5ebf0; }
+    small { display: block; font-size: 12px; color: #54687b; font-weight: 400; }
+    input[type=checkbox] { appearance: none; flex: none; margin: 0; padding: 3px; width: 36px; border-radius: 11px; background: #98a6b3; cursor: pointer; }
+    input[type=checkbox]::before { content: ''; display: block; width: 16px; height: 16px; background: white; border-radius: 50%; }
+    input:checked { background: #087664; }
+    input:checked::before { transform: translateX(14px); }
+    .field { display: block; font-size: 12px; margin-bottom: 10px; }
+    .field input, .field select { display: block; margin-top: 4px; width: 100%; border: 1px solid #cddae5; padding: 9px; border-radius: 7px; font: 13px monospace; color: #183857; background: white; }
+    .field select { font: 14px system-ui, sans-serif; cursor: pointer; }
+    :focus-visible { outline: 2px solid #087664; outline-offset: 2px; }
+    footer { margin-top: 14px; }
+    button { flex: 1; border: 1px solid #cddae5; border-radius: 8px; background: white; color: #183857; padding: 8px; cursor: pointer; font: inherit; font-weight: 600; }
+    button[type=submit] { background: #183857; color: white; border-color: #183857; }
+    button:hover { filter: brightness(.93); }
+    :disabled { cursor: wait; opacity: .65; }
+    #status { margin: 10px 0 0; min-height: 18px; font-size: 12px; color: #066755; overflow-wrap: anywhere; }
+    #status.error { color: #ac352c; }
+  </style>
+  <script defer src="tsx-core.js"></script>
+  <script defer src="popup.js"></script>
+</head>
+<body>
+  <header><img src="icons/icon48.png" width="34" height="34" alt=""><h1>TwoStrangers 翻译</h1></header>
+  <form id="options">
+    <fieldset disabled>
+      <section>
+        <label class="row"><span>接收消息<small>在原文下方显示简体中文</small></span><input id="incoming" type="checkbox" role="switch"></label>
+        <label class="row"><span>发送消息<small>中文译为对方语言或指定语言，失败时发送原文</small></span><input id="outgoing" type="checkbox" role="switch"></label>
+        <label class="row"><span>页内 HUD<small>左下角状态条：我的国家 / 对方 / 房间 / ticket 倒计时</small></span><input id="hud" type="checkbox" role="switch"></label>
+        <label class="row"><span>拟人打字<small>发送前把译文逐字敲进输入框</small></span><input id="humanTyping" type="checkbox" role="switch"></label>
+        <label class="row"><span>链接自动改写<small>链接会被站点拦：自动改成 https: //xxx 。 com 的能过写法</small></span><input id="linkFix" type="checkbox" role="switch"></label>
+      </section>
+      <h2><label for="engine">翻译引擎</label></h2>
+      <div class="field">
+        <select id="engine">
+          <option value="google">谷歌翻译</option>
+          <option value="llm">本机 magpie</option>
+        </select>
+      </div>
+      <small>选择谷歌翻译会将待译文本发送给 Google，失败时自动使用本机 magpie。选择本机时只请求 magpie。</small>
+      <h2><label for="outLock">发送语言</label></h2>
+      <div class="field">
+        <select id="outLock">
+          <option value="">自动（跟对方）</option>
+          <option value="en">English(en)</option>
+          <option value="ja">日本語(ja)</option>
+          <option value="ko">한국어(ko)</option>
+          <option value="zh">简体中文(zh)</option>
+          <option value="es">Español(es)</option>
+          <option value="fr">Français(fr)</option>
+          <option value="de">Deutsch(de)</option>
+          <option value="ru">Русский(ru)</option>
+          <option value="ar">العربية(ar)</option>
+          <option value="th">ไทย(th)</option>
+          <option value="vi">Tiếng Việt(vi)</option>
+          <option value="id">Bahasa Indonesia(id)</option>
+          <option value="pt">Português(pt)</option>
+          <option value="it">Italiano(it)</option>
+          <option value="tr">Türkçe(tr)</option>
+          <option value="hi">हिन्दी(hi)</option>
+        </select>
+      </div>
+      <small>自动：跟随对方最近一条消息的语言。选定固定语言后，发送的中文都译为该语言，不受对方影响；切换即时生效。</small>
+      <h2>本机 magpie</h2>
+      <label class="field">接口地址<input required id="baseUrl" type="url" spellcheck="false" autocomplete="off"></label>
+      <label class="field">模型<input required id="model" type="text" spellcheck="false" autocomplete="off"></label>
+      <small>两个开关和发送语言即时生效。测试使用上方填写的配置。</small>
+      <footer><button id="test" type="button">测试连接</button><button type="submit">保存配置</button></footer>
+    </fieldset>
+  </form>
+  <h2>出口（仅 twostrangers.social）</h2>
+  <section>
+    <div class="row" style="cursor:default"><span>当前出口</span><span id="proxyState" style="font-weight:400">读取中…</span></div>
+    <div id="proxyList"></div>
+    <div style="padding:10px 0;border-top:1px solid #e5ebf0">
+      <label class="field">名称<input id="pName" type="text" placeholder="日本 / 本机 7892" autocomplete="off"></label>
+      <label class="field">类型
+        <select id="pType">
+          <option value="http">http</option>
+          <option value="https">https</option>
+          <option value="socks5">socks5</option>
+        </select>
+      </label>
+      <label class="field">主机<input id="pHost" type="text" placeholder="1.2.3.4" autocomplete="off"></label>
+      <label class="field">端口<input id="pPort" type="number" min="1" max="65535" placeholder="8080"></label>
+      <div style="display:flex;gap:8px">
+        <button id="pAdd" type="button">添加并应用</button>
+        <button id="pDirect" type="button">恢复直连</button>
+      </div>
+      <small style="margin-top:8px">只让 twostrangers.social 走这条代理，其它网站直连；应用后刷新页面重连才换国家。</small>
+    </div>
+  </section>
+  <p id="status" role="status" aria-live="polite"></p>
+</body>
+</html>

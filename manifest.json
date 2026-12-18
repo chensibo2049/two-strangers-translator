@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "TwoStrangers 翻译",
+  "version": "0.2.1",
+  "description": "TwoStrangers 聊天自动翻译，外加测试外设：页内 HUD、WS 协议监视、聊天导出、图床发图、出口切换。",
+  "permissions": ["storage", "proxy"],
+  "host_permissions": ["https://twostrangers.social/*", "https://translate.googleapis.com/*", "http://127.0.0.1:3425/*", "http://localhost:3425/*", "https://pomf.lain.la/*", "https://pomf2.lain.la/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://twostrangers.social/*"],
+      "js": ["ws-hook.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://twostrangers.social/*"],
+      "js": ["tsx-core.js", "hud.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://twostrangers.social/*"],
+      "js": ["content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": { "default_popup": "popup.html", "default_title": "TwoStrangers 翻译" },
+  "icons": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" }
+}

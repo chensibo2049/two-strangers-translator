@@ -1,0 +1,33 @@
+#messages.messages .msg.msg--them > .tsx-tr[data-tsx] {
+  box-sizing: border-box;
+  max-width: 100%;
+  margin-top: 0.36em;
+  padding-left: 0.62em;
+  border-left: 2px solid currentColor;
+  color: inherit;
+  opacity: 0.76;
+  font-size: 0.9em;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: start;
+  user-select: text;
+  cursor: text;
+}
+
+.tsx-toast {
+  position: fixed;
+  z-index: 2147483647;
+  left: 50%;
+  bottom: max(96px, 15vh);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 80vw;
+  padding: 9px 16px;
+  border-radius: 12px;
+  background: #18243b;
+  color: #fff;
+  box-shadow: 0 4px 18px #0002;
+  font: 14px/1.45 system-ui, sans-serif;
+  pointer-events: none;
+}
