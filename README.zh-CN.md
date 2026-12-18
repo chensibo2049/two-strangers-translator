@@ -4,6 +4,10 @@
 [![Manifest V3](https://img.shields.io/badge/Chrome%20%2F%20Edge-Manifest%20V3-1a73e8?style=flat-square)](manifest.json)
 [![Version](https://img.shields.io/badge/version-0.3.0-0f1720?style=flat-square)](CHANGELOG.md)
 
+![TwoStrangers 翻译扩展横幅](docs/banner.png)
+
+[English README](README.md) · [安装方法](#安装) · [隐私说明](#隐私)
+
 Chrome / Edge（Manifest V3）扩展，适配 [TwoStrangers](https://twostrangers.social/) 的聊天页。
 
 - **对方消息**：原文保留，下方追加简体中文译文。
