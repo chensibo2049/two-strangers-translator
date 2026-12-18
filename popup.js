@@ -5,10 +5,7 @@ const fields = form.querySelector('fieldset');
 const statusLine = document.querySelector('#status');
 const testButton = document.querySelector('#test');
 const switches = form.querySelectorAll('[role=switch]');
-const engine = document.querySelector('#engine');
 const outLock = document.querySelector('#outLock');
-const baseUrl = document.querySelector('#baseUrl');
-const model = document.querySelector('#model');
 let storedOutLock = '';
 
 function report(text, error = false) {
@@ -17,16 +14,13 @@ function report(text, error = false) {
 }
 
 async function send(type) {
-  const settings = { engine: engine.value, baseUrl: baseUrl.value, model: model.value, outLock: outLock.value };
+  const settings = { outLock: outLock.value };
   const reply = await chrome.runtime.sendMessage({ type, settings });
   if (!reply?.ok) throw new Error(reply?.error || '后台未响应');
   return reply;
 }
 
 function fill(settings) {
-  engine.value = settings.engine;
-  baseUrl.value = settings.baseUrl;
-  model.value = settings.model;
   outLock.value = settings.outLock ?? '';
   storedOutLock = outLock.value;
 }
@@ -74,12 +68,10 @@ testButton.addEventListener('click', async () => {
   testButton.disabled = true;
   const start = performance.now();
   const elapsed = () => `${((performance.now() - start) / 1000).toFixed(2)} 秒`;
-  const selected = engine.value === 'google' ? '谷歌翻译' : '本机 magpie';
-  report('正在翻译测试句…');
+  report('正在请求谷歌翻译测试句…');
   try {
     const result = await send('test');
-    const label = result.fallback ? '谷歌翻译失败，已用本机 magpie' : `${selected}连接成功`;
-    report(`${label} · ${elapsed()} · ${result.text}`);
+    report(`谷歌翻译连接成功 · ${elapsed()} · ${result.text}`);
   } catch (error) {
     report(`测试失败 · ${elapsed()} · ${error.message}`, true);
   } finally {

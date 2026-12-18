@@ -1,5 +1,5 @@
 // TwoStrangers 外设 0.2.0：isolated world。WS 抓包状态、页内 HUD、协议监视器、
-// 对方资料卡、聊天导出、图片上传、回复候选。全部 UI 放在 Shadow DOM 内，避免被站点样式污染。
+// 对方资料卡、聊天导出、图片上传。全部 UI 放在 Shadow DOM 内，避免被站点样式污染。
 (function () {
   'use strict';
 
@@ -42,9 +42,7 @@
     nextFrameId: 1,
     expanded: false,
     monitorOpen: false,
-    profileOpen: false,
-    suggestBusy: false,
-    lastPeerText: ''
+    profileOpen: false
   };
 
   let host = null;
@@ -212,7 +210,6 @@
         if ('onlineCount' in fields) state.onlineCount = fields.onlineCount;
         if (fields.msg) {
           state.inCount += 1;
-          state.lastPeerText = fields.msg.text || state.lastPeerText;
         }
       } else if (dir === 'out' && fields.msg) {
         state.outCount += 1;
@@ -344,21 +341,6 @@
   white-space: pre-wrap; word-break: break-all; max-height: 220px; overflow: auto;
   font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #cfe0f3;
 }
-.chips {
-  position: absolute; left: 0; bottom: calc(100% + 8px);
-  display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start;
-  max-width: min(620px, calc(100vw - 24px)); pointer-events: auto;
-}
-.chip {
-  border: 1px solid rgba(255,255,255,.22); background: #f5f8fc; color: #1c2b40;
-  border-radius: 14px; padding: 6px 11px; font: 13px/1.35 system-ui, -apple-system, "PingFang SC", sans-serif;
-  cursor: pointer; box-shadow: 0 3px 12px rgba(0,0,0,.28); text-align: left; pointer-events: auto;
-}
-.chip:hover { background: #fff; }
-.chips-close {
-  border: none; background: #18243b; color: #dbe6f4; border-radius: 50%;
-  width: 22px; height: 22px; line-height: 20px; cursor: pointer; font-size: 14px; pointer-events: auto;
-}
 .drawer {
   position: fixed; top: 0; right: 0; bottom: 0; width: 380px; max-width: 100vw;
   display: flex; flex-direction: column; background: #101826; color: #e6edf5;
@@ -443,9 +425,7 @@
     const exportBtn = el('button', { class: 'act', type: 'button', text: '导出', title: '导出聊天记录 JSON' });
     exportBtn.addEventListener('click', () => exportChat());
     const imageBtn = el('button', { class: 'act', type: 'button', text: '图片', title: '上传图片并插入链接' });
-    const suggestBtn = el('button', { class: 'act', type: 'button', text: '候选', title: '用本机 magpie 生成回复候选' });
     imageBtn.addEventListener('click', () => triggerImagePicker());
-    suggestBtn.addEventListener('click', () => requestSuggestions());
 
     const bar = el('div', { class: 'bar', hidden: true }, [
       collapseBtn,
@@ -462,7 +442,7 @@
       counts,
       sep(),
       rate,
-      el('span', { class: 'acts' }, [protoBtn, exportBtn, imageBtn, suggestBtn])
+      el('span', { class: 'acts' }, [protoBtn, exportBtn, imageBtn])
     ]);
 
     // 对方资料卡
@@ -476,9 +456,6 @@
       ]),
       profileBody
     ]);
-
-    // 回复候选 chips
-    const chips = el('div', { class: 'chips', hidden: true });
 
     // 协议监视器抽屉
     const drawerClose = el('button', { class: 'drawer-close', type: 'button', text: '×', title: '关闭' });
@@ -508,13 +485,13 @@
     // 轻提示
     const toast = el('div', { class: 'toast', hidden: true });
 
-    shadow.append(pillWrap, bar, profile, chips, drawer, fileInput, toast);
+    shadow.append(pillWrap, bar, profile, drawer, fileInput, toast);
     document.body.append(host);
 
     refs = {
       pillWrap, dot, bar, my, peerBtn, room, ticket, conn, counts, rate,
-      protoBtn, exportBtn, imageBtn, suggestBtn,
-      profile, profileBody, chips, drawer, monStats, monList, fileInput, toast
+      protoBtn, exportBtn, imageBtn,
+      profile, profileBody, drawer, monStats, monList, fileInput, toast
     };
     renderHud();
   }
@@ -797,79 +774,6 @@
     } catch { /* 忽略 */ }
     input.dispatchEvent(new Event('input', { bubbles: true }));
     if (typeof input.focus === 'function') input.focus();
-  }
-
-  // ---------- 回复候选 ----------
-
-  function hideChips() {
-    if (!refs || !refs.chips) return;
-    refs.chips.hidden = true;
-    refs.chips.textContent = '';
-  }
-
-  function showChips(items) {
-    if (!refs || !refs.chips) return;
-    const box = refs.chips;
-    box.textContent = '';
-    for (const item of items) {
-      const chip = el('button', { class: 'chip', type: 'button', text: item, title: '点击填入输入框' });
-      chip.addEventListener('click', () => {
-        fillInput(item);
-        hideChips();
-      });
-      box.append(chip);
-    }
-    const close = el('button', { class: 'chips-close', type: 'button', text: '×', title: '关闭' });
-    close.addEventListener('click', hideChips);
-    box.append(close);
-    box.hidden = false;
-  }
-
-  function fillInput(text) {
-    const input = document.querySelector('textarea#messageInput.composer__input');
-    if (!input) {
-      hudToast('找不到输入框');
-      return;
-    }
-    input.value = text;
-    try {
-      if (typeof input.setSelectionRange === 'function') input.setSelectionRange(text.length, text.length);
-    } catch { /* 忽略 */ }
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    if (typeof input.focus === 'function') input.focus();
-    hudToast('已填入候选，按 Enter 翻译发送');
-  }
-
-  async function requestSuggestions() {
-    if (state.suggestBusy) return;
-    let text = '';
-    try {
-      const nodes = document.querySelectorAll('#messages .msg.msg--them');
-      const last = nodes && nodes.length ? nodes[nodes.length - 1] : null;
-      if (last) text = ownText(last);
-    } catch {
-      text = '';
-    }
-    if (!text) {
-      hudToast('没有可回复的对方消息');
-      return;
-    }
-    state.suggestBusy = true;
-    if (refs && refs.suggestBtn) refs.suggestBtn.disabled = true;
-    hideChips();
-    hudToast('正在生成回复候选…');
-    try {
-      const reply = await chrome.runtime.sendMessage({ type: 'suggest', text });
-      if (!reply || !reply.ok) throw new Error((reply && reply.error) || '后台未响应');
-      const items = Array.isArray(reply.items) ? reply.items.filter(x => typeof x === 'string' && x.trim()) : [];
-      if (!items.length) throw new Error('没有候选');
-      showChips(items.slice(0, 3));
-    } catch (error) {
-      hudToast(`候选生成失败：${error && error.message ? error.message : error}`);
-    } finally {
-      state.suggestBusy = false;
-      if (refs && refs.suggestBtn) refs.suggestBtn.disabled = false;
-    }
   }
 
   // ---------- 启动 / 清理 ----------

@@ -46,14 +46,6 @@
         <label class="row"><span>拟人打字<small>发送前把译文逐字敲进输入框</small></span><input id="humanTyping" type="checkbox" role="switch"></label>
         <label class="row"><span>链接自动改写<small>链接会被站点拦：自动改成 https: //xxx 。 com 的能过写法</small></span><input id="linkFix" type="checkbox" role="switch"></label>
       </section>
-      <h2><label for="engine">翻译引擎</label></h2>
-      <div class="field">
-        <select id="engine">
-          <option value="google">谷歌翻译</option>
-          <option value="llm">本机 magpie</option>
-        </select>
-      </div>
-      <small>选择谷歌翻译会将待译文本发送给 Google，失败时自动使用本机 magpie。选择本机时只请求 magpie。</small>
       <h2><label for="outLock">发送语言</label></h2>
       <div class="field">
         <select id="outLock">
@@ -77,10 +69,7 @@
         </select>
       </div>
       <small>自动：跟随对方最近一条消息的语言。选定固定语言后，发送的中文都译为该语言，不受对方影响；切换即时生效。</small>
-      <h2>本机 magpie</h2>
-      <label class="field">接口地址<input required id="baseUrl" type="url" spellcheck="false" autocomplete="off"></label>
-      <label class="field">模型<input required id="model" type="text" spellcheck="false" autocomplete="off"></label>
-      <small>两个开关和发送语言即时生效。测试使用上方填写的配置。</small>
+      <small>开关和发送语言即时生效。测试连接使用谷歌翻译。</small>
       <footer><button id="test" type="button">测试连接</button><button type="submit">保存配置</button></footer>
     </fieldset>
   </form>

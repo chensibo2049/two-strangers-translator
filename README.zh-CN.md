@@ -1,109 +1,90 @@
 # TwoStrangers 翻译
 
-Chrome / Edge 的 Manifest V3 扩展，适配 TwoStrangers v96 的 `/chat` 和首页聊天态。对方消息保留原文，下方追加简体中文。自己提交含汉字的消息时，先翻译再发送；默认自动译成对方语言，也可在弹窗把发送语言锁定为固定语言。
+[![License: MIT](https://img.shields.io/badge/License-MIT-3ddc97?style=flat-square)](LICENSE)
+[![Manifest V3](https://img.shields.io/badge/Chrome%20%2F%20Edge-Manifest%20V3-1a73e8?style=flat-square)](manifest.json)
+[![Version](https://img.shields.io/badge/version-0.3.0-0f1720?style=flat-square)](CHANGELOG.md)
 
-**发送前请注意**　如果翻译失败、超时或译文超过 1000 字符，插件会把中文原文交给站点发送，并显示提示。等待时改动草稿、切换聊天、切换发送语言或更改设置，插件会取消这次自动提交。
+Chrome / Edge（Manifest V3）扩展，适配 [TwoStrangers](https://twostrangers.social/) 的聊天页。
+
+- **对方消息**：原文保留，下方追加简体中文译文。
+- **自己发消息**：输入中文自动译成对方的语言再发送；也可以在弹窗把发送语言锁定为 16 种语言之一。
+- **链接改写**：站点会拦链接，插件自动把链接改成能发出去、人还能看懂的写法。
+- **测试外设**：页内 HUD、WS 协议监视器、聊天导出、图床发图、出口切换、拟人打字。
+
+只用谷歌翻译。不需要 API key，不需要账号，没有埋点。
+
+![聊天效果图](docs/preview-chat.png)
+
+<sub>聊天效果图为示意 mock；下方弹窗截图由扩展自己的 `popup.html` 渲染。</sub>
+
+![扩展弹窗](docs/preview-popup.png)
 
 ## 安装
 
-1. 默认使用谷歌翻译。确保 Chrome / Edge 可通过系统代理访问 `translate.googleapis.com`。仅在需要备用引擎或选择本机翻译时启动 magpie。
-2. Chrome 打开 `chrome://extensions`，Edge 打开 `edge://extensions`。开启「开发者模式」。
-3. 点「加载已解压的扩展程序」，选择本 README 所在的 `翻译插件` 文件夹，确保该层直接包含 `manifest.json`。无需安装依赖或构建。
-4. 从扩展菜单打开「TwoStrangers 翻译」，选择引擎并点「测试连接」。弹窗会显示实际使用的引擎、译文和耗时。修改引擎、地址或模型后点「保存配置」。「发送语言」下拉切换即时生效，无需保存。
-5. 刷新已打开的聊天页。旧版升级请先在扩展管理页点「重新加载」，如浏览器提示新增权限，确认允许访问 `https://translate.googleapis.com/*`。旧配置未选过引擎时默认使用谷歌，保留原 magpie 配置。若不希望向 Google 发送消息，请先选择「本机 magpie」并保存，再刷新聊天页。
+1. 打开 `chrome://extensions`（或 `edge://extensions`），开启「开发者模式」。
+2. 点「加载已解压的扩展程序」，选择本 README 所在文件夹（直接包含 `manifest.json` 的这一层）。
+3. 在扩展菜单中打开「TwoStrangers 翻译」，调整开关和发送语言；点「测试连接」会用谷歌翻译发一句固定的英文问候语。
+4. 刷新已打开的 TwoStrangers 聊天页。
 
-## 使用
+无需安装依赖或构建。
 
-- **接收消息**默认开启。只翻译 `#messages.messages` 内的 `.msg.msg--them`，略过自己、系统、匹配、结束和卡片消息。纯中文、空白、纯数字或表情、单字符、`ok` 和超过 1000 字符的内容会跳过。译文与原文仅空白不同也不会显示。
-- **发送消息**默认开启。只处理主输入框 `textarea#messageInput.composer__input`。支持悬停且指针精细的设备可直接按 Enter 发送，其他设备可用 Ctrl/Cmd + Enter 或点击发送。插件不拦截 Shift + Enter、Alt + Enter 或输入法确认键。
-- 键盘发送在 `keydown` 捕获阶段拦截，点击发送在 `submit` 捕获阶段拦截。两者共用翻译流程，等待期间连按 Enter 或再点发送只提交一次。译文写回输入框后，插件触发 `input`，再用 `form.requestSubmit()` 提交。
-- **发送语言**默认「自动」（`outLock` 为空）：目标语言来自本次匹配中最近一条参与翻译的对方消息；未识别、仍在等待识别、结果为中文或关闭接收翻译时，默认发英语。在弹窗「发送语言」选固定语言（English、日本語、한국어、简体中文、Español、Français、Deutsch、Русский、العربية、ไทย、Tiếng Việt、Bahasa Indonesia、Português、Italiano、Türkçe、हिन्दी 共 16 种，对应 `en`、`ja`、`ko`、`zh`、`es`、`fr`、`de`、`ru`、`ar`、`th`、`vi`、`id`、`pt`、`it`、`tr`、`hi`）后，发送的中文都译为该语言，不再跟随对方；切回「自动」即恢复跟随。该设置只影响发送，接收消息始终译为简体中文。只要输入中含汉字就会触发，包括部分日语文本。
-- 两个开关和发送语言即时生效。弹窗把 `outLock` 写入 `chrome.storage.local`，已打开的聊天页通过 `chrome.storage.onChanged` 同步，下一次发送即按新设置选择目标语言；等待翻译期间切换 `outLock` 会取消旧请求，不会按旧语言自动提交。页面重新加载时也会读取已保存的 `outLock`。关闭接收会移除已显示的译文，重新开启会恢复译文并重试失败项。关闭发送后，输入内容由站点直接处理。修改引擎、接口或模型后仍需点「保存配置」，保存时也会一并保存当前发送语言。
+## 功能
 
-## 翻译引擎与隐私
+| 功能 | 说明 |
+|---|---|
+| 接收消息翻译 | 只翻 `#messages.messages` 内的 `.msg.msg--them`；跳过自己的消息、系统消息、匹配/结束/卡片消息，以及纯数字、表情、单字符、`ok` 和超过 1000 字符的内容。原文下方显示译文。 |
+| 发送消息翻译 | 只处理主输入框 `textarea#messageInput.composer__input`。输入含汉字时先翻译再发送；键盘发送在 `keydown` 捕获阶段拦截，点击发送在 `submit` 捕获阶段拦截，等待期间重复操作只提交一次。 |
+| 发送语言 | 默认「自动」：跟随对方最近一条被翻译消息的语言；无法识别时用英语。可在弹窗锁定 `en ja ko zh es fr de ru ar th vi id pt it tr hi` 之一，即时生效。 |
+| 开关 | 接收消息、发送消息、页内 HUD、拟人打字、链接自动改写。改动即时生效。 |
+| 链接自动改写 | `https://example.com` → `https: //example 。 com`。绕过站点的 contact-filter，路径和查询串保留。 |
+| 页内 HUD / 协议监视器 | 左下角 `TSX` 胶囊：我的国家 / 对方国家 / 房间 / ticket 倒计时 / 消息计数；`协议` 打开 WS 帧抽屉。 |
+| 导出聊天记录 | 下载当前聊天（me / them / sys 全文与译文）为 JSON。 |
+| 图片发送 | 选图（≤ 8 MB）→ 上传到 `pomf.lain.la` → 返回直链 → 插进输入框发送。 |
+| 出口切换 | 给 `twostrangers.social` 单独生成 PAC 走指定代理（`chrome.proxy`，scope regular），其它网站直连；应用后刷新页面重连。 |
+| 拟人打字 | 发送前把译文逐字敲进输入框（30–90ms/字，标点与长文本有调整），再提交。 |
 
-| 引擎 | 文本去向与失败处理 |
-| --- | --- |
-| 谷歌翻译（默认 `google`） | 待译文本通过 HTTPS GET 的 `q` 参数发给 Google。网络错误、6 秒超时、HTTP 错误、响应异常、空译文或发送译文过长时，自动把同一段原文交给本机 magpie 重试一次 |
-| 本机 magpie（`llm`） | 扩展只请求本机接口，失败时不会改用谷歌。magpie 是否转发给上游取决于其路由配置 |
+## 隐私
 
-当所选引擎及可用的备用引擎均失败时，接收消息只保留原文，发送消息按原有规则提交中文并提示。测试连接使用固定英文问候语，绕过缓存。如果显示「谷歌翻译失败，已用本机 magpie」，请检查浏览器的系统代理和扩展权限。
+- 翻译请求由扩展后台发往 `https://translate.googleapis.com/translate_a/single`（`client=gtx`、`sl=auto`、`dt=t`、`tl`、`q`），超时 6 秒。待译文本会经由 HTTPS 发给 Google。
+- 图片发送会把选中的图片上传到 `pomf.lain.la`，并把返回的链接放进输入框。
+- 设置保存在 `chrome.storage.local`。没有分析、没有账号、没有埋点。
+- 不想把消息发给 Google，就在弹窗里先关掉翻译。
 
-- 谷歌免费接口为 `https://translate.googleapis.com/translate_a/single`，请求参数为 `client=gtx`、`sl=auto`、`dt=t`、`tl` 和 `q`。收消息用 `tl=zh-CN`，发消息用 `outLock` 指定的语言；自动模式下用对方的语言（无法识别时用英语）。按顺序拼接 `data[0]` 中各段的首项，源语言取 `data[2]` 中第一个连字符前的部分并转小写，例如 `zh-CN` 归一化为 `zh`。免费接口可能限流或变更格式。
-- 所有翻译请求均在扩展后台发出，使用浏览器的网络设置。扩展不修改代理，端口 7892 仅用于本机 curl 自测。
-- magpie 默认地址 `http://127.0.0.1:3425/v1`，也可用 `http://localhost:3425/v1`。请求 `POST /v1/chat/completions`，不带 Authorization，单次超时 25 秒。默认模型 `lk888/gem-3.8-flash`，需返回 `choices[0].message.content`，不接受 `auto/` 或 `group/`。
-- 设置保存在 `chrome.storage.local`。`outLock` 为空表示自动跟随对方，否则为固定发送语言代码。后台保存配置、测试连接及处理翻译请求时会校验 `outLock`，只接受空字符串或上述 16 个语言代码，其余值返回「请选择有效的发送语言」。
-- 引擎、接口、模型、翻译方向（含固定后的目标语言）和原文均相同的请求会合并，后台内存最多保留 300 条成功结果，服务工作线程重启后清空。
+## 已知限制
 
-语言识别依赖模型，短句、混合语言和只有汉字的日语可能识别不准。对方消息返回纯文本时会直接显示译文，语言按未知处理。站点若替换消息类名、输入框，或更改键盘发送条件和表单提交逻辑，可能需要重新适配。
+- 按 TwoStrangers v96 的 DOM 编写；站点改类名 / 输入框 / 提交逻辑后可能要重新适配。
+- 谷歌免费接口可能限流或改格式。
+- 语言识别来自谷歌响应，短句和混合语言可能判断不准。
+- 机器翻译的水平，聊天够用，正式用途另说。
+- 出口切换只影响 `twostrangers.social`（PAC，`chrome.proxy`）。
+
+## 目录
+
+```
+manifest.json          MV3 清单（版本 0.3.0）
+background.js          service worker：谷歌翻译、图片上传、设置
+content.js             聊天页钩子：收发翻译、链接改写
+tsx-core.js            纯函数（链接改写、PAC、导出、解析），可单测
+hud.js                 页内 HUD、协议监视、导出/图片按钮
+ws-hook.js             MAIN world 的 WebSocket 包装
+popup.html / popup.js  设置弹窗
+content.css            注入样式
+icons/                 图标
+tests/                 离线单测（node --test）
+docs/                  README 用截图
+```
 
 ## 自测
 
-使用 Node.js v23.11.0。在本目录运行以下命令即可复测。`google.cjs` 通过 curl 和 `http://127.0.0.1:7892` 代理请求 Google，保留扩展后台的 URL 构造和响应解析，禁止用 magpie 回退结果通过测试。`magpie.cjs` 显式选择 `llm`，只测试本机接口。
+Node.js v23.11.0。在本目录运行：
 
 ```sh
-node --check content.js && node --check background.js && node --check popup.js
-node --test tests/translation.test.cjs
-node tests/google.cjs
-node tests/magpie.cjs
+node --check background.js content.js tsx-core.js hud.js ws-hook.js popup.js
+node --test tests/translation.test.cjs tests/tsx.test.cjs
 ```
 
-| 验收项 | 实测结果 |
-| --- | --- |
-| 语法与资源 | 3 个扩展脚本及 3 个测试脚本语法通过。清单含 Google 主机权限，弹窗控件、两种引擎选项检查通过；`#outLock` 共 17 个选项（空值自动 + 16 种语言），全部通过后台白名单校验 |
-| 离线逻辑 | 21/21 通过。覆盖谷歌请求编码、多段拼接、源语言归一化、三字母语言代码、引擎切换与缓存隔离、网络及 HTTP 异常、回退与重试、弹窗配置、发送语言锁定后不跟随对方、切回自动恢复跟随、加载已保存的 `outLock` 及清除后回落自动、弹窗即时保存与保存配置携带 `outLock`、17 个下拉选项及全部锁定语言的白名单校验与非法值拒绝、等待翻译期间切换发送语言时取消旧请求，以及原有收发逻辑 |
-| 谷歌印尼语译中文 | `Halo! Apa kabar hari ini?` → `你好！你今天怎么样？`，识别为 `id`，409 ms，通过 |
-| 谷歌中文译英语 | `你好，今天过得怎么样？` → `Hello, how are you today?`，原始响应识别为 `zh-CN`，436 ms，通过 |
-| Enter 回归（计入上面 21 项） | 模拟 `keydown`，修复前未拦截，修复后通过。验证普通 Enter、Ctrl/Cmd + Enter、连按并点击发送只提交一次。Shift、Alt、输入法组合态、键码 229、非精细指针下的普通 Enter、英文、其他输入框和关闭发送翻译时均放行 |
-| magpie 英译中 | `Hello, how are you today?` → `你好，你今天怎么样？`，识别为 `en`，18233 ms，通过 |
-| magpie 中译英 | `你好，今天过得怎么样？` → `Hello, how's your day going?`，5384 ms，通过 |
+离线单测用 Node 自带 test runner，stub 掉 `fetch` 与 `chrome`，不碰网络。
 
-两次谷歌实测均通过 `background.js` 消息入口，经 7892 代理收到真实响应并解析成功，未触发备用引擎。谷歌与 magpie 四项真实调用为之前会话的记录；补充 `outLock` 的本次会话只运行了语法检查、离线单测和弹窗选项白名单核对，没有重新请求 Google / magpie，也未在真实浏览器中加载扩展或向聊天对象发送消息。耗时仅代表对应测试。DOM、表单、弹窗和 Chrome 扩展事件使用 Node 模拟。未请求 TwoStrangers 站点。
+## License
 
-## 0.2.0 外设（测试工具）
-
-0.2.0 在翻译之上加了一组「测试外设」。需要重新加载扩展（`chrome://extensions` 点刷新），页面刷新后生效。
-
-| 功能 | 说明 |
-| --- | --- |
-| **页内 HUD** | 左下角 `TSX` 胶囊，点开展开状态条：我的国家（WS `country` 帧）/ 对方国家（`data-peer`）/ 房间 / ticket 倒计时 / 连接状态 / ↑↓ 消息数 / 最近 60 秒条数。按钮：`协议` `导出` `图片` `候选`。popup 里可关。 |
-| **WS 协议监视器** | `ws-hook.js`（MAIN world）包住 `window.WebSocket`，把 `open/in/out/close` 帧通过 `postMessage` 交给 `hud.js`。点 `协议` 打开右侧抽屉：时间、方向、类型、预览，点行展开完整 JSON，可清空。最多保留 500 帧。 |
-| **导出聊天记录** | `导出` 按钮：`#messages` 里有 me/them/sys 全文和译文 → 下载 `twostrangers-chat-YYYYMMDD-HHmmss.json`。 |
-| **图片发送** | `图片` 按钮 → 选图（≤8MB）→ 后台 POST 到免费图床 `https://pomf.lain.la/upload.php`（字段 `files[]`）→ 返回 `https://pomf2.lain.la/f/xxx.png` → 把链接插进输入框，按 Enter 发送。 |
-| **出口切换** | popup「出口（仅 twostrangers.social）」：填 名称/类型(http,https,socks5)/主机/端口 → 添加并应用 → 生成 PAC 只让 twostrangers.social 走这条代理（`chrome.proxy`，scope regular），其余直连。**应用后刷新页面重连**，对方看到的国家就是新出口的国家。`恢复直连` 清掉。 |
-| **拟人打字** | popup 开关。开启后发送时把译文逐字敲进输入框（30–90ms/字，标点多停 150–400ms，长文本按约 3 秒摊薄），再提交。 |
-| **回复候选** | `候选` 按钮：取最后一条对方消息 → 后台调本机 magpie（现有 baseUrl/model）→ 3 条中文候选 chip → 点一条填进输入框，再按 Enter 走正常翻译发送。 |
-
-新文件：`tsx-core.js`（纯函数，可在 Node 单测）、`ws-hook.js`（MAIN world 抓包）、`hud.js`（isolated world 的 HUD/面板/导出/发图/候选）。
-新增权限：`proxy`；新增 host：`pomf.lain.la` / `pomf2.lain.la`。
-
-### 0.2.0 自测
-
-```sh
-node --check tsx-core.js && node --check ws-hook.js && node --check hud.js
-node --test tests/translation.test.cjs tests/tsx.test.cjs   # 31/31
-```
-
-- `tests/tsx.test.cjs`：国旗、`data-peer` 解析、ticket 到期、WS 帧提取、PAC 生成/出口描述、导出文档、manifest 0.2.0 检查、popup 控件检查、background `uploadImage`/`suggest`。
-- 图床实测（curl 经 7892）：`POST https://pomf.lain.la/upload.php` 字段 `files[]` → `{"success":true,"files":[{"url":"https://pomf2.lain.la/f/…png"}]}`，直链 200 image/png。
-
-### 0.2.1 链接发送（绕过 contact-filter）
-
-TwoStrangers 的 `shared/contact-filter.js` 会**硬拦所有链接**（`scheme://`、`www.`、裸域名、带路径的域名…），
-命中时站点提示「这看起来像链接…无法传送链接」并往 hub 报 `cb` 帧（hub 侧也按同一份规则拦）。
-
-插件里开了「链接自动改写」（popup 开关，默认开）后，发送前会把链接改写成**过得了 filter、人还能看懂**的写法：
-
-| 原样（被拦） | 改写后（能发） |
-| --- | --- |
-| `https://example.com` | `https: //example 。 com` |
-| `https://example.com/a?x=1#h` | `https: //example 。 com/a?x=1#h` |
-| `example.com` | `example 。 com` |
-| `www.example.com` | `www 。 example 。 com` |
-
-- 做法：`://` → `: //`（断掉 scheme 正则）；域名里的 `.` → ` 。 `（全角句号前后带空格，`normalize()` 不会把它转回 `.`）。路径、查询串原样保留。
-- 只改「链接 token」，其余文字不动；纯英文链接消息也会被插件拦截改写（以前只有含中文才会走插件）。
-- 中文 + 链接的消息：先谷歌翻译，再改写链接，然后发。
-- 改完 toast「链接已改写后发送（防拦截）」。
-
-实现在 `tsx-core.js` 的 `fixLinks()`；测试 `tests/tsx.test.cjs` 用**原版 contact-filter**（`tests/fixtures/contact-filter.mjs`）验证：改前 `findHard` 命中、改后为 null。
+[MIT](LICENSE)

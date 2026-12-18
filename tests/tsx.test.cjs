@@ -84,9 +84,10 @@ test('导出文档与文件名', () => {
   assert.match(P.exportFilename(new Date(2026, 11, 18, 13, 45, 2)), /^twostrangers-chat-20261218-134502\.json$/);
 });
 
-test('manifest 0.2.0：proxy 权限、MAIN world、图床 host、HUD 脚本', () => {
+test('manifest：扩展版本、翻译与图床权限、MAIN world 和 HUD 脚本', () => {
   const manifest = JSON.parse(read('manifest.json'));
-  assert.equal(manifest.version, '0.2.1');
+  assert.equal(manifest.version, '0.3.0');
+  assert.ok(manifest.host_permissions.includes('https://translate.googleapis.com/*'));
   assert.ok(manifest.permissions.includes('proxy'));
   assert.ok(manifest.host_permissions.includes('https://pomf.lain.la/*'));
   const main = manifest.content_scripts.find(entry => entry.world === 'MAIN');
@@ -105,7 +106,7 @@ test('popup.html 含 HUD / 拟人打字开关与出口区', () => {
   assert.match(html, /tsx-core\.js/);
 });
 
-// ---- background 新接口：最小 vm harness（只测 uploadImage / suggest） ----
+// 在最小 VM 环境中离线测试图片上传。
 const vm = require('node:vm');
 
 function bgWorker(fetchImpl) {
@@ -140,20 +141,6 @@ test('background uploadImage：POST pomf 的 files[] 并返回直链', async () 
 
   const empty = await send({ type: 'uploadImage', name: 'a.png', mime: 'image/png', data: '' });
   assert.equal(empty.ok, false);
-});
-
-test('background suggest：解析模型候选，去掉编号与空行', async () => {
-  const send = bgWorker(async (url, options) => {
-    const body = JSON.parse(options.body);
-    assert.match(body.messages[0].content, /3 条/);
-    return { ok: true, json: async () => ({ choices: [{ message: { content: '1. 还好吧\n2. 你呢？\n- 今天在干嘛\n多余的第四条' } }] }) };
-  });
-  const reply = await send({ type: 'suggest', text: 'hey' });
-  assert.equal(reply.ok, true);
-  assert.deepEqual([...reply.items], ['还好吧', '你呢？', '今天在干嘛']);
-
-  const none = await send({ type: 'suggest', text: '' });
-  assert.equal(none.ok, false);
 });
 
 test('fixLinks：改写成站点 contact-filter 拦不住的写法（用原版 filter 验证）', async () => {

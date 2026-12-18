@@ -18,14 +18,10 @@ function worker(respond, settings = {}) {
     } }
   };
   async function fetch(url, options) {
-    const body = options.body && JSON.parse(options.body);
-    calls.push({ url, options, body });
-    const content = await respond(body, calls.length);
-    if (options.method === 'GET') {
-      if (content?.status) return { ok: false, status: content.status };
-      return { ok: true, json: async () => content };
-    }
-    return { ok: true, json: async () => ({ choices: [{ message: { content } }] }) };
+    calls.push({ url, options });
+    const content = await respond(url, calls.length);
+    if (content?.status) return { ok: false, status: content.status };
+    return { ok: true, json: async () => content };
   }
   vm.runInNewContext(source('background.js'), { chrome, fetch, URL, AbortSignal });
   function send(message) {
@@ -36,12 +32,12 @@ function worker(respond, settings = {}) {
 
 const incoming = { type: 'incoming', text: 'hola' };
 const outgoing = { type: 'outgoing', text: '你好', to: 'es' };
-const spanish = '{"lang":"es","zh":"你好"}';
 
-test('默认谷歌 GET 编码原文，多段译文按顺序拼接并归一化源语言', async () => {
+test('读取默认设置，谷歌 GET 编码原文，多段译文按顺序拼接并归一化源语言', async () => {
   const { calls, send } = worker(() => [[['你好！\n', 'Halo!\n'], ['今天好吗？', 'Apa kabar?']], null, 'ID-id']);
   const text = 'Halo!\nApa kabar? & + # 你好';
-  assert.equal((await send({ type: 'settings' })).engine, 'google');
+  const settings = await send({ type: 'settings' });
+  assert.deepEqual(settings, { ok: true, outLock: '', incoming: true, outgoing: true, hud: true, humanTyping: false, linkFix: true });
   const result = await send({ ...incoming, text });
   assert.deepEqual(result, { ok: true, lang: 'id', text: '你好！\n今天好吗？' });
   assert.equal(calls.length, 1);
@@ -55,86 +51,83 @@ test('默认谷歌 GET 编码原文，多段译文按顺序拼接并归一化源
   }
 });
 
-test('谷歌发消息使用目标语言，返回值不带源语言，切换引擎后缓存隔离', async () => {
-  const { calls, send } = worker(body => body ? 'Buenas' : [[['Hola', '你好']], null, 'zh-CN']);
+test('谷歌发消息使用目标语言，返回值不带源语言，相同请求命中缓存', async () => {
+  const { calls, send } = worker(() => [[['Hola', '你好']], null, 'zh-CN']);
   assert.deepEqual(await send(outgoing), { ok: true, text: 'Hola' });
   assert.equal(new URL(calls[0].url).searchParams.get('tl'), 'es');
   await send(outgoing);
-  const settings = await send({ type: 'settings' });
-  await send({ type: 'save', settings: { ...settings, engine: 'llm' } });
-  assert.deepEqual(await send(outgoing), { ok: true, text: 'Buenas' });
-  assert.deepEqual(calls.map(call => call.options.method), ['GET', 'POST']);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].options.method, 'GET');
 });
 
-test('谷歌网络、HTTP、异常结构和空结果均回退 magpie，合并并发请求', async () => {
-  for (const data of [new Error('offline'), { status: 429 }, {}, [[], null, 'es'], [[['a'], [null]]]]) {
-    const { calls, send } = worker(body => {
-      if (body) return spanish;
+test('谷歌网络、HTTP、异常结构和空结果均返回中文错误，失败不缓存并合并并发请求', async () => {
+  for (const data of [new Error('offline'), { status: 429 }, {}, [[], null, 'es'], [[['a'], [null]]], [[['   ']], null, 'en']]) {
+    const { calls, send } = worker(() => {
       if (data instanceof Error) throw data;
       return data;
     });
     const [a, b] = await Promise.all([send(incoming), send(incoming)]);
-    assert.deepEqual(a, { ok: true, lang: 'es', text: '你好', fallback: true });
+    assert.equal(a.ok, false);
+    assert.match(a.error, /^谷歌翻译失败：/);
     assert.deepEqual(a, b);
-    assert.deepEqual(calls.map(call => call.options.method), ['GET', 'POST']);
-    assert.equal(calls[1].body.messages.at(-1).content, incoming.text);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].options.method, 'GET');
+    assert.equal((await send(incoming)).ok, false, '失败结果不缓存，下次仍会重试');
+    assert.equal(calls.length, 2);
   }
 });
 
-test('发送时回退保留目标语言，两端失败后返回错误且能重试', async () => {
-  const { calls, send } = worker((body, count) => {
-    if (count <= 3) throw new Error('offline');
-    return 'Hola';
+test('发送失败返回中文错误且不缓存，重试成功保留目标语言', async () => {
+  const { calls, send } = worker((url, count) => {
+    if (count === 1) throw new Error('offline');
+    return [[['Hola']], null, 'zh-CN'];
   });
   const failed = await send(outgoing);
   assert.equal(failed.ok, false);
-  assert.match(failed.error, /谷歌.*magpie/);
-  assert.deepEqual(await send(outgoing), { ok: true, text: 'Hola', fallback: true });
-  assert.equal(calls.length, 4);
-  assert.match(calls[3].body.messages[0].content, /"es"/);
+  assert.match(failed.error, /^谷歌翻译失败：/);
+  assert.deepEqual(await send(outgoing), { ok: true, text: 'Hola' });
+  assert.equal(calls.length, 2);
+  assert.equal(new URL(calls[1].url).searchParams.get('tl'), 'es');
 });
 
-test('解析语言与简体中文，兼容代码块和纯文本回退', async () => {
-  for (const [content, lang] of [[spanish, 'es'], ['```json\n{"lang":"ES","zh":"你好"}\n```', 'es'], [' 你好 ', ''], ['{"lang":"invalid","zh":"你好"}', '']]) {
-    const { send } = worker(() => content, { engine: 'llm' });
-    assert.deepEqual(await send(incoming), { ok: true, text: '你好', lang });
-  }
-});
-
-test('并发和后续相同文本只请求一次，目标语言、模型和方向分开缓存', async () => {
-  const { calls, send } = worker(() => spanish, { engine: 'llm' });
-  await Promise.all([send(incoming), send(incoming)]);
+test('并发和后续相同文本只请求一次，目标语言与方向分开缓存，缓存只按 to 和原文', async () => {
+  const { calls, send } = worker(() => [[['你好']], null, 'es']);
+  const expected = { ok: true, lang: 'es', text: '你好' };
+  assert.deepEqual(await Promise.all([send(incoming), send(incoming)]), [expected, expected]);
   await send(incoming);
   assert.equal(calls.length, 1);
-  const { url, options, body } = calls[0];
-  assert.equal(url, 'http://127.0.0.1:3425/v1/chat/completions');
-  assert.equal(options.method, 'POST');
-  assert.deepEqual({ ...options.headers }, { 'Content-Type': 'application/json' });
-  assert.equal(body.model, 'lk888/gem-3.8-flash');
-  assert.equal(body.messages.at(-1).content, 'hola');
+  assert.equal(calls[0].options.method, 'GET');
+  assert.equal(new URL(calls[0].url).searchParams.get('q'), 'hola');
   await send({ ...outgoing, text: 'hola' });
   await send({ ...outgoing, text: 'hola', to: 'ja' });
-  await send({ type: 'save', settings: { engine: 'llm', baseUrl: 'http://localhost:3425/v1/', model: 'other' } });
+  assert.equal(calls.length, 3);
+  assert.equal(new URL(calls[1].url).searchParams.get('tl'), 'es');
+  assert.equal(new URL(calls[2].url).searchParams.get('tl'), 'ja');
+  await send({ type: 'save', settings: { outLock: 'ja' } });
   await send(incoming);
-  assert.equal(calls.length, 4);
-  assert.equal(calls[3].body.model, 'other');
-  assert.equal(calls[3].url, 'http://localhost:3425/v1/chat/completions');
+  await send({ ...outgoing, text: 'hola' });
+  assert.equal(calls.length, 3, '保存配置不影响缓存键');
 });
 
-test('接口异常、空译文均可重试，测试连接绕过缓存，拒绝不支持的配置', async () => {
-  const { send, calls } = worker((body, count) => {
+test('接口异常、空译文均可重试，测试连接走谷歌且绕过缓存，拒绝不支持的发送语言', async () => {
+  const { send, calls } = worker((url, count) => {
     if (count === 1) throw new Error('offline');
-    return count === 2 ? '' : spanish;
-  }, { engine: 'llm' });
+    return count === 2 ? [[['']], null, 'en'] : [[['你好']], null, 'en'];
+  });
   assert.equal((await send(incoming)).ok, false);
   assert.equal((await send(incoming)).ok, false);
   assert.equal((await send(incoming)).ok, true);
   const settings = await send({ type: 'settings' });
-  for (const bad of [{ model: 'auto/test' }, { model: 'group/test' }, { baseUrl: 'https://example.org' }]) {
-    assert.equal((await send({ type: 'test', settings: { ...settings, ...bad } })).ok, false);
+  assert.deepEqual(await send({ type: 'test', settings }), { ok: true, lang: 'en', text: '你好' });
+  await send({ type: 'test', settings });
+  assert.equal(calls.length, 5);
+  assert.equal(new URL(calls[3].url).searchParams.get('tl'), 'zh-CN');
+  assert.equal(new URL(calls[3].url).searchParams.get('q'), 'Hello, how are you today?');
+  for (const bad of [{ outLock: 'xx' }, { outLock: null }, { outLock: 'auto' }]) {
+    const failed = await send({ type: 'test', settings: { ...settings, ...bad } });
+    assert.equal(failed.ok, false);
+    assert.match(failed.error, /发送语言/);
   }
-  await send({ type: 'test', settings });
-  await send({ type: 'test', settings });
   assert.equal(calls.length, 5);
 });
 
@@ -186,8 +179,8 @@ test('弹窗发送语言下拉包含指定的 17 个选项', () => {
   ]);
 });
 
-test('弹窗读取默认值、即时切换、测试未保存的配置并显示译文与耗时', async () => {
-  const { send, calls } = worker(() => spanish);
+test('弹窗读取默认值、即时切换，谷歌连接失败可重试并显示译文与耗时', async () => {
+  const { send, calls } = worker((url, count) => count === 1 ? { status: 503 } : [[['你好']], null, 'en']);
   const fields = { disabled: true };
   const status = { classList: { toggle() {} } };
   const control = id => ({ id, addEventListener(event, fn) { this[event] = fn; } });
@@ -195,7 +188,7 @@ test('弹窗读取默认值、即时切换、测试未保存的配置并显示�
   const form = Object.assign(control('options'), {
     querySelector: () => fields, querySelectorAll: () => [toggle], reportValidity: () => true
   });
-  const elements = { '#options': form, '#test': control('test'), '#status': status, '#engine': {}, '#baseUrl': {}, '#model': {}, '#outLock': control('outLock') };
+  const elements = { '#options': form, '#test': control('test'), '#status': status, '#outLock': control('outLock') };
   let saved;
   const chrome = { runtime: { sendMessage: send }, storage: { local: { set: async data => { saved = data; } } } };
   vm.runInNewContext(source('popup.js'), { chrome, performance, document: { querySelector: s => elements[s] } });
@@ -205,19 +198,13 @@ test('弹窗读取默认值、即时切换、测试未保存的配置并显示�
   toggle.checked = false;
   await toggle.change();
   assert.equal(saved.incoming, false);
-  assert.equal(elements['#engine'].value, 'google');
   await elements['#test'].click();
-  assert.match(status.textContent, /谷歌翻译失败.*magpie.*你好/);
-  elements['#engine'].value = 'llm';
-  elements['#model'].value = 'new-model';
+  assert.match(status.textContent, /测试失败.*谷歌翻译失败：HTTP 503/);
+  assert.equal(elements['#test'].disabled, false);
   await elements['#test'].click();
-  assert.match(status.textContent, /连接成功.*秒.*你好/);
-  assert.equal(calls.at(-1).body.model, 'new-model');
-  assert.equal((await send({ type: 'settings' })).model, 'lk888/gem-3.8-flash');
-  assert.equal((await send({ type: 'settings' })).engine, 'google');
-  await form.submit({ preventDefault() {} });
-  assert.equal((await send({ type: 'settings' })).model, 'new-model');
-  assert.equal((await send({ type: 'settings' })).engine, 'llm');
+  assert.match(status.textContent, /谷歌翻译连接成功.*秒.*你好/);
+  assert.equal(calls.length, 2);
+  for (const { url } of calls) assert.equal(new URL(url).hostname, 'translate.googleapis.com');
 });
 
 // 只模拟聊天 v96 在 content.js 中用到的 DOM 和 Chrome 事件，完全离线。
@@ -488,7 +475,7 @@ test('页面加载读取已保存的发送语言，清除该配置后恢复自�
 });
 
 test('弹窗回显发送语言，切换即时保存，保存配置也携带 outLock', async () => {
-  const w = worker(() => spanish);
+  const w = worker();
   const { send } = w;
   let saved;
   const chrome = {
@@ -503,7 +490,7 @@ test('弹窗回显发送语言，切换即时保存，保存配置也携带 outL
     const form = Object.assign(control('options'), {
       querySelector: () => fields, querySelectorAll: () => [toggle], reportValidity: () => true
     });
-    const elements = { '#options': form, '#test': control('test'), '#status': status, '#engine': {}, '#baseUrl': {}, '#model': {}, '#outLock': control('outLock') };
+    const elements = { '#options': form, '#test': control('test'), '#status': status, '#outLock': control('outLock') };
     vm.runInNewContext(source('popup.js'), { chrome, performance, document: { querySelector: s => elements[s] } });
     return { elements, form, status, fields };
   }
@@ -518,15 +505,14 @@ test('弹窗回显发送语言，切换即时保存，保存配置也携带 outL
   assert.equal(saved.outLock, 'ja');
   assert.equal((await send({ type: 'settings' })).outLock, 'ja');
 
-  popup.elements['#engine'].value = 'llm';
-  popup.elements['#model'].value = 'new-model';
+  popup.elements['#outLock'].value = 'fr';
   await popup.form.submit({ preventDefault() {} });
-  assert.equal((await send({ type: 'settings' })).outLock, 'ja');
+  assert.equal((await send({ type: 'settings' })).outLock, 'fr');
   assert.match(popup.status.textContent, /已保存/);
 
   popup = open();
   await tick();
-  assert.equal(popup.elements['#outLock'].value, 'ja');
+  assert.equal(popup.elements['#outLock'].value, 'fr');
 
   popup.elements['#outLock'].value = '';
   await popup.elements['#outLock'].change();
